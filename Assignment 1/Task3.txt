@@ -1,0 +1,255 @@
+#include <iostream>
+#include <string>
+#include <sstream>
+#include <iomanip>
+using namespace std;
+
+//  Stack ADT
+const int MAX_SIZE = 50;
+
+template <typename T>
+class Stack {
+private:
+    T   data[MAX_SIZE];
+    int topIndex;
+
+public:
+    Stack() : topIndex(-1) {}
+
+    bool isFull()  const { return topIndex == MAX_SIZE - 1; }
+    bool isEmpty() const { return topIndex == -1; }
+
+    void push(T value) {
+        if (isFull()) { cout << "Stack Overflow\n"; return; }
+        data[++topIndex] = value;
+    }
+
+    T pop() {
+        if (isEmpty()) { cout << "Stack Underflow\n"; return T{}; }
+        return data[topIndex--];
+    }
+
+    T peek() const { return data[topIndex]; }
+};
+
+// ============================================================
+//  Helper: display stack contents as a string  [a, b, c]
+// ============================================================
+struct DisplayStack {
+    int data[MAX_SIZE];
+    int top = -1;
+    void push(int v) { data[++top] = v; }
+    void pop()       { if (top >= 0) top--; }
+    string str() const {
+        string s = "[";
+        for (int i = 0; i <= top; ++i) {
+            s += to_string(data[i]);
+            if (i < top) s += ", ";
+        }
+        return s + "]";
+    }
+};
+
+// ============================================================
+//  Helpers
+// ============================================================
+
+int precedence(char op) {
+    if (op == '*' || op == '/') return 2;
+    if (op == '+' || op == '-') return 1;
+    return 0;
+}
+
+bool isOperator(char c) {
+    return c == '+' || c == '-' || c == '*' || c == '/';
+}
+
+// ============================================================
+//  3a – Infix to Postfix with full trace
+// ============================================================
+
+void infixToPostfixTrace(const string& infix) {
+    cout << "============================================\n";
+    cout << "  INFIX to POSTFIX  –  Step-by-Step\n";
+    cout << "============================================\n";
+    cout << "Input : " << infix << "\n\n";
+
+    cout << left
+         << setw(8)  << "Token"
+         << setw(44) << "Action"
+         << "Output so far\n";
+    cout << string(72, '-') << "\n";
+
+    Stack<char> opStack;
+    string output;
+
+    for (int i = 0; i < (int)infix.size(); ++i) {
+        char token = infix[i];
+        if (token == ' ') continue;
+
+        string action;
+
+        if (isalpha(token) || isdigit(token)) {
+            /*
+             * OPERAND RULE:
+             * Operands go directly to output. No stack needed.
+             */
+            output += token;
+            output += ' ';
+            action = "Operand → append to output";
+        }
+        else if (token == '(') {
+            /*
+             * LEFT PAREN RULE:
+             * Push '(' as a barrier. Operators won't pop past it
+             * until the matching ')' is encountered.
+             */
+            opStack.push(token);
+            action = "Push '(' onto stack (barrier)";
+        }
+        else if (token == ')') {
+            /*
+             * RIGHT PAREN RULE:
+             * Pop and output operators until '(' is found.
+             * Discard the '(' — it never goes to output.
+             */
+            action = "Pop until '(':";
+            while (!opStack.isEmpty() && opStack.peek() != '(') {
+                char op = opStack.pop();
+                output += op;
+                output += ' ';
+                action += string(" pop '") + op + "'";
+            }
+            opStack.pop();
+            action += " | discard '('";
+        }
+        else if (isOperator(token)) {
+            /*
+             * OPERATOR RULE:
+             * Pop any operator with GREATER OR EQUAL precedence
+             * (left-associativity). Then push current operator.
+             */
+            action = "";
+            while (!opStack.isEmpty() &&
+                   opStack.peek() != '(' &&
+                   precedence(opStack.peek()) >= precedence(token)) {
+                char op = opStack.pop();
+                output += op;
+                output += ' ';
+                action += string("Pop '") + op + "' (>=prec) | ";
+            }
+            opStack.push(token);
+            action += string("Push '") + token + "'";
+        }
+
+        cout << setw(8)  << token
+             << setw(44) << action
+             << output   << "\n";
+    }
+
+    /*
+     * END-OF-INPUT RULE:
+     * Pop all remaining operators to output.
+     */
+    string action = "End – drain stack:";
+    while (!opStack.isEmpty()) {
+        char op = opStack.pop();
+        output += op;
+        output += ' ';
+        action += string(" pop '") + op + "'";
+    }
+    cout << setw(8)  << "END"
+         << setw(44) << action
+         << output   << "\n";
+
+    cout << "\n>> Final Postfix Result : " << output << "\n\n";
+}
+
+// ============================================================
+//  3b – Postfix Evaluation with full trace
+// ============================================================
+
+void evaluatePostfixTrace(const string& postfix) {
+    cout << "============================================\n";
+    cout << "  POSTFIX EVALUATION  –  Step-by-Step\n";
+    cout << "============================================\n";
+    cout << "Input : " << postfix << "\n\n";
+
+    cout << left
+         << setw(10) << "Token"
+         << setw(48) << "Action"
+         << "Stack\n";
+    cout << string(72, '-') << "\n";
+
+    Stack<int>   numStack;
+    DisplayStack display;
+
+    istringstream iss(postfix);
+    string token;
+
+    while (iss >> token) {
+        string action;
+
+        if (isdigit(token[0])) {
+            /*
+             * NUMBER RULE:
+             * Push onto stack. Accumulate operands until an
+             * operator arrives to combine them.
+             */
+            int num = stoi(token);
+            numStack.push(num);
+            display.push(num);
+            action = "Number " + token + " → push";
+        }
+        else if (token.size() == 1 && isOperator(token[0])) {
+            /*
+             * OPERATOR RULE:
+             * Pop TOP  → right operand (pushed last).
+             * Pop NEXT → left  operand (pushed first).
+             * Apply operator, push result back.
+             */
+            int right = numStack.pop();  display.pop();
+            int left  = numStack.pop();  display.pop();
+
+            int result = 0;
+            char op = token[0];
+            switch (op) {
+                case '+': result = left + right; break;
+                case '-': result = left - right; break;
+                case '*': result = left * right; break;
+                case '/': result = left / right; break;
+            }
+
+            numStack.push(result);
+            display.push(result);
+
+            action = "Pop " + to_string(right) + ", pop " +
+                     to_string(left) + " → " +
+                     to_string(left) + " " + token + " " +
+                     to_string(right) + " = " +
+                     to_string(result) + " → push";
+        }
+
+        cout << setw(10) << token
+             << setw(48) << action
+             << display.str() << "\n";
+    }
+
+    int answer = numStack.pop();
+    cout << "\n>> Final Evaluation Result : " << answer << "\n\n";
+}
+
+// ============================================================
+//  Main
+// ============================================================
+
+int main() {
+    cout << "========================================\n";
+    cout << "  Point 3 – Step-by-Step Working\n";
+    cout << "========================================\n\n";
+
+    infixToPostfixTrace("(A + B) * (C - D) + E");
+    evaluatePostfixTrace("5 2 3 * + 9 -");
+
+    return 0;
+}
